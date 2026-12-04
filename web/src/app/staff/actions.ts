@@ -175,6 +175,10 @@ export async function purgeRequestAction(form: FormData): Promise<void> {
   const requestId = String(form.get('requestId'));
 
   await transaction(async (client) => {
+    // Take the request row first. The worker's retention pass locks it before
+    // touching the mail rows, and a deletion that took them in the other order
+    // would deadlock with it.
+    await client.query(`SELECT id FROM requests WHERE id = $1 FOR UPDATE`, [requestId]);
     // A queued or running snapshot job would write the findings and briefing
     // back after the deletion, so it goes first.
     await client.query(
