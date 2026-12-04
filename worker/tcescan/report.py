@@ -32,7 +32,15 @@ def plain(value: Any) -> str:
         return "yes" if value is True else "no" if value is False else ""
     if isinstance(value, dict):
         if {"url", "status"} <= set(value):
-            return f"{value['url']} ({value['status']})"
+            # A redirect hop reads as the URL and its status, then whatever else
+            # was recorded for it — the connected address, the Location header.
+            extra = ", ".join(
+                f"{k.replace('_', ' ')} {plain(v)}"
+                for k, v in value.items()
+                if k not in ("url", "status") and v not in (None, "")
+            )
+            hop = f"{value['url']} ({value['status']})"
+            return f"{hop} [{extra}]" if extra else hop
         return ", ".join(f"{k} {plain(v)}" for k, v in value.items() if v not in (None, ""))
     if isinstance(value, (list, tuple)):
         parts = [plain(item) for item in value]

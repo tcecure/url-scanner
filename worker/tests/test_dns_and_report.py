@@ -221,8 +221,9 @@ def test_evidence_reads_as_prose_not_python_literals():
                 recommendation=None,
                 evidence={
                     "chain": [
-                        {"url": "http://example.test/", "status": 302},
-                        {"url": "https://example.test/", "status": 200},
+                        {"url": "http://example.test/", "status": 302,
+                         "location": "https://example.test/"},
+                        {"url": "https://example.test/", "status": 200, "ip": "203.0.113.5"},
                     ],
                     "headers_seen": ["server", "date"],
                     "headers": {"server": "Apache"},
@@ -231,8 +232,10 @@ def test_evidence_reads_as_prose_not_python_literals():
         ],
     )
     assert "&#39;url&#39;" not in html
-    assert "[" not in html.split("Evidence recorded")[1].split("</div>")[0]
-    assert "http://example.test/ (302)" in html
-    assert "https://example.test/ (200)" in html
+    evidence = html.split("Evidence recorded")[1].split("</div>")[0]
+    assert "&#39;" not in evidence
+    assert "[&#39;" not in evidence
+    assert "http://example.test/ (302) [location https://example.test/]" in html
+    assert "https://example.test/ (200) [ip 203.0.113.5]" in html
     assert "headers seen: server, date" in html
     assert "headers: server Apache" in html
