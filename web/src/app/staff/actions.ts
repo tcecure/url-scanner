@@ -113,6 +113,9 @@ export async function approveAndDeliverAction(form: FormData): Promise<void> {
   const hours = config.reportLinkTtlHours();
 
   await transaction(async (client) => {
+    // Same lock order as deletion and retention: the request row first, before
+    // the report and the token that references it.
+    await client.query(`SELECT id FROM requests WHERE id = $1 FOR UPDATE`, [requestId]);
     // The worker's PDF predates the review, so it would contradict the
     // delivered briefing once the reviewer's summary is written in.
     await client.query(

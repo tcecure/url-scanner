@@ -225,6 +225,10 @@ export async function verifyEmail(token: string): Promise<{ outcome: string; hel
   const firstUse = !row.used_at;
 
   await transaction(async (client) => {
+    // Every write path takes the request row first, so a confirmation arriving
+    // while a reviewer deletes the same request queues behind it rather than
+    // deadlocking on the token and mail rows.
+    await client.query(`SELECT id FROM requests WHERE id = $1 FOR UPDATE`, [row.request_id]);
     await client.query(`UPDATE tokens SET used_at = coalesce(used_at, now()) WHERE token_hash = $1`, [
       hashToken(token),
     ]);
