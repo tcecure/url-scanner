@@ -91,13 +91,15 @@ docker compose -f docker-compose.worker.yml up -d --build
 ## 4. Create a reviewer
 
 ```
-docker compose run --rm -e STAFF_PASSWORD='…' migrate \
+read -rs -p 'Reviewer password: ' STAFF_PASSWORD; echo; export STAFF_PASSWORD
+docker compose run --rm -e STAFF_PASSWORD migrate \
   npm run staff -- add reviewer@tcecure.com "Reviewer Name" reviewer
+unset STAFF_PASSWORD
 ```
 
-The password is read from the environment, never from the command line, so it
-stays out of shell history and the process list. Only `@tcecure.com` addresses
-are accepted.
+The password is typed into a silent prompt and passed by name, so it appears
+neither in shell history nor in the argument list of any process on the host.
+Only `@tcecure.com` addresses are accepted.
 
 ## 5. Edge
 
@@ -105,9 +107,18 @@ Install `ops/nginx/scan.tcecure.com.conf` on the existing edge host
 (192.168.1.55), then:
 
 ```
+# 1. The certificate first: the vhost below references files that do not exist
+#    yet, so installing it before this point makes `nginx -t` fail.
+certbot certonly --webroot -w /var/www/html -d scan.tcecure.com
+
+# 2. Then the vhost.
+ln -s /etc/nginx/sites-available/scan.tcecure.com /etc/nginx/sites-enabled/
 nginx -t && systemctl reload nginx
-certbot --nginx -d scan.tcecure.com
 ```
+
+The port 80 server block above serves `/.well-known/acme-challenge/` from
+`/var/www/html`, so the webroot challenge works before any TLS exists. Renewals
+use the same path and need no further changes.
 
 Certbot needs `scan.tcecure.com` to resolve publicly first. Until the DNS record
 exists, the vhost serves the staging name with a self-signed certificate and an
