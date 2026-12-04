@@ -35,7 +35,11 @@ export default async function StaffQueuePage() {
        FROM requests r
   LEFT JOIN reports rep ON rep.request_id = r.id
       WHERE r.deleted_at IS NULL
-   ORDER BY (r.status = 'awaiting_review') DESC, r.created_at DESC
+      -- Everything waiting on a reviewer sorts first, so a run of newer closed
+      -- requests can never push it past the row limit.
+   ORDER BY (r.status = 'awaiting_review') DESC,
+            (r.status = 'awaiting_authorization' AND r.email_verified_at IS NOT NULL) DESC,
+            r.created_at DESC
       LIMIT 200`,
   );
 
