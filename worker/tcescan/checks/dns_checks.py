@@ -9,7 +9,11 @@ import dns.resolver
 
 from ..models import Finding
 
-TIMEOUT = 5.0
+TIMEOUT = 3.0
+
+#: Shown wherever a lookup could not be completed. A failed lookup is not
+#: evidence that a record is missing, so it must never read like one.
+INCONCLUSIVE = "could not be determined"
 
 
 def _resolver(nameservers: list[str] | None) -> dns.resolver.Resolver:
@@ -17,24 +21,62 @@ def _resolver(nameservers: list[str] | None) -> dns.resolver.Resolver:
     if nameservers:
         resolver.nameservers = nameservers
     resolver.timeout = TIMEOUT
-    resolver.lifetime = TIMEOUT
+    # The lifetime has to outlast the per-server timeout, or the first
+    # unreachable resolver burns the whole budget and the fallbacks are
+    # never tried -- which reads back as "no record published".
+    resolver.lifetime = TIMEOUT * max(len(resolver.nameservers), 1) + 2.0
+    resolver.rotate = False
     return resolver
 
 
-def _query(resolver: dns.resolver.Resolver, name: str, rdtype: str) -> tuple[list[str], str | None]:
+class Lookup:
+    """One DNS answer, keeping "nothing is published" apart from "we could not ask"."""
+
+    def __init__(self, records: list[str], *, failure: str | None = None, note: str | None = None):
+        self.records = records
+        self.failure = failure
+        self.note = note
+
+    @property
+    def failed(self) -> bool:
+        return self.failure is not None
+
+    def __bool__(self) -> bool:
+        return bool(self.records)
+
+
+def _query(resolver: dns.resolver.Resolver, name: str, rdtype: str) -> Lookup:
     try:
         answer = resolver.resolve(name, rdtype)
-        return [r.to_text() for r in answer], None
+        return Lookup([r.to_text() for r in answer])
     except dns.resolver.NXDOMAIN:
-        return [], "NXDOMAIN"
+        return Lookup([], note="NXDOMAIN")
     except dns.resolver.NoAnswer:
-        return [], "no record"
+        return Lookup([], note="no record")
     except dns.resolver.NoNameservers:
-        return [], "no nameserver answered"
+        return Lookup([], failure="no resolver answered")
     except dns.exception.Timeout:
-        return [], "timed out"
+        return Lookup([], failure="the lookup timed out")
     except dns.exception.DNSException as exc:  # pragma: no cover - defensive
-        return [], type(exc).__name__
+        return Lookup([], failure=type(exc).__name__)
+
+
+def _unresolved(
+    *, check_id: str, category: str, title: str, what: str, lookup: Lookup, resolver, now
+) -> Finding:
+    """A finding for a lookup that never completed: no claim, no recommendation."""
+    return Finding(
+        check_id=check_id,
+        category=category,
+        title=title,
+        outcome="error",
+        severity_hint="informational",
+        summary=f"{what} {INCONCLUSIVE}: {lookup.failure}. This is not a finding about the "
+        "domain -- the check did not complete, so nothing is concluded either way.",
+        recommendation=None,
+        evidence={"resolver": list(resolver.nameservers), "lookup_error": lookup.failure},
+        observed_at=now,
+    )
 
 
 def run(domain: str, *, nameservers: list[str] | None = None) -> list[Finding]:
@@ -43,69 +85,121 @@ def run(domain: str, *, nameservers: list[str] | None = None) -> list[Finding]:
     now = datetime.now(timezone.utc)
     findings: list[Finding] = []
 
-    ns_records, ns_err = _query(resolver, domain, "NS")
-    a_records, _ = _query(resolver, domain, "A")
-    aaaa_records, _ = _query(resolver, domain, "AAAA")
-    findings.append(
-        Finding(
-            check_id="dns.resolution",
-            category="DNS",
-            title="Domain resolution and delegation",
-            outcome="observed" if (a_records or aaaa_records) else "absent",
-            severity_hint="informational",
-            summary=(
-                f"{domain} resolves to {len(a_records)} IPv4 and {len(aaaa_records)} IPv6 address(es), "
-                f"delegated to {len(ns_records)} nameserver(s)."
-                if (a_records or aaaa_records)
-                else f"{domain} published no address record at the time of the review ({ns_err or 'no answer'})."
-            ),
-            recommendation=None,
-            evidence={
-                "nameservers": sorted(ns_records),
-                "a": sorted(a_records),
-                "aaaa": sorted(aaaa_records),
-                "resolver": resolver.nameservers,
-            },
-            observed_at=now,
+    ns = _query(resolver, domain, "NS")
+    a = _query(resolver, domain, "A")
+    aaaa = _query(resolver, domain, "AAAA")
+    if a.failed and aaaa.failed:
+        findings.append(
+            _unresolved(
+                check_id="dns.resolution",
+                category="DNS",
+                title="Domain resolution and delegation",
+                what=f"Whether {domain} publishes an address record",
+                lookup=a,
+                resolver=resolver,
+                now=now,
+            )
         )
-    )
-
-    mx_records, mx_err = _query(resolver, domain, "MX")
-    findings.append(
-        Finding(
-            check_id="dns.mx",
-            category="Email",
-            title="Mail routing",
-            outcome="observed" if mx_records else "absent",
-            severity_hint="informational",
-            summary=(
-                f"Mail for {domain} is routed to {len(mx_records)} host(s)."
-                if mx_records
-                else f"No MX record is published for {domain} ({mx_err or 'no answer'})."
-            ),
-            recommendation=(
-                None
-                if mx_records
-                else "If the domain is not used for email, publishing a null MX record and a reject-all SPF "
-                "policy makes that explicit to receiving systems."
-            ),
-            evidence={"mx": sorted(mx_records)},
-            observed_at=now,
+    else:
+        findings.append(
+            Finding(
+                check_id="dns.resolution",
+                category="DNS",
+                title="Domain resolution and delegation",
+                outcome="observed" if (a or aaaa) else "absent",
+                severity_hint="informational",
+                summary=(
+                    f"{domain} resolves to {len(a.records)} IPv4 and {len(aaaa.records)} IPv6 address(es), "
+                    f"delegated to {len(ns.records)} nameserver(s)."
+                    if (a or aaaa)
+                    else f"{domain} published no address record at the time of the review."
+                ),
+                recommendation=None,
+                evidence={
+                    "nameservers": sorted(ns.records),
+                    "a": sorted(a.records),
+                    "aaaa": sorted(aaaa.records),
+                    "resolver": list(resolver.nameservers),
+                },
+                observed_at=now,
+            )
         )
-    )
 
-    txt_records, txt_err = _query(resolver, domain, "TXT")
-    spf = [r for r in txt_records if r.strip('"').lower().startswith("v=spf1")]
-    findings.append(_spf_finding(domain, spf, txt_records, txt_err, now))
+    mx = _query(resolver, domain, "MX")
+    if mx.failed:
+        findings.append(
+            _unresolved(
+                check_id="dns.mx",
+                category="Email",
+                title="Mail routing",
+                what=f"How mail for {domain} is routed",
+                lookup=mx,
+                resolver=resolver,
+                now=now,
+            )
+        )
+    else:
+        findings.append(
+            Finding(
+                check_id="dns.mx",
+                category="Email",
+                title="Mail routing",
+                outcome="observed" if mx else "absent",
+                severity_hint="informational",
+                summary=(
+                    f"Mail for {domain} is routed to {len(mx.records)} host(s)."
+                    if mx
+                    else f"No MX record is published for {domain}."
+                ),
+                recommendation=(
+                    None
+                    if mx
+                    else "If the domain is not used for email, publishing a null MX record and a reject-all SPF "
+                    "policy makes that explicit to receiving systems."
+                ),
+                evidence={"mx": sorted(mx.records)},
+                observed_at=now,
+            )
+        )
 
-    dmarc_records, dmarc_err = _query(resolver, f"_dmarc.{domain}", "TXT")
-    dmarc = [r for r in dmarc_records if r.strip('"').lower().startswith("v=dmarc1")]
-    findings.append(_dmarc_finding(domain, dmarc, dmarc_err, now))
+    txt = _query(resolver, domain, "TXT")
+    if txt.failed:
+        findings.append(
+            _unresolved(
+                check_id="dns.spf",
+                category="Email",
+                title="SPF policy",
+                what=f"Whether {domain} publishes an SPF policy",
+                lookup=txt,
+                resolver=resolver,
+                now=now,
+            )
+        )
+    else:
+        spf = [r for r in txt.records if r.strip('"').lower().startswith("v=spf1")]
+        findings.append(_spf_finding(domain, spf, txt.records, now))
+
+    dmarc_lookup = _query(resolver, f"_dmarc.{domain}", "TXT")
+    if dmarc_lookup.failed:
+        findings.append(
+            _unresolved(
+                check_id="dns.dmarc",
+                category="Email",
+                title="DMARC policy",
+                what=f"Whether {domain} publishes a DMARC policy",
+                lookup=dmarc_lookup,
+                resolver=resolver,
+                now=now,
+            )
+        )
+    else:
+        dmarc = [r for r in dmarc_lookup.records if r.strip('"').lower().startswith("v=dmarc1")]
+        findings.append(_dmarc_finding(domain, dmarc, now))
 
     return findings
 
 
-def _spf_finding(domain, spf, txt_records, txt_err, now) -> Finding:
+def _spf_finding(domain, spf, txt_records, now) -> Finding:
     if not spf:
         return Finding(
             check_id="dns.spf",
@@ -113,7 +207,7 @@ def _spf_finding(domain, spf, txt_records, txt_err, now) -> Finding:
             title="SPF policy",
             outcome="absent",
             severity_hint="attention",
-            summary=f"No SPF record was published for {domain} at the time of the review ({txt_err or 'none found'}).",
+            summary=f"No SPF record was published for {domain} at the time of the review.",
             recommendation="Publish an SPF record naming the services allowed to send as this domain, ending in "
             "a hard or soft fail, so receiving systems can distinguish your mail from forgeries.",
             evidence={"txt_records": sorted(txt_records)},
@@ -144,7 +238,7 @@ def _spf_finding(domain, spf, txt_records, txt_err, now) -> Finding:
     )
 
 
-def _dmarc_finding(domain, dmarc, dmarc_err, now) -> Finding:
+def _dmarc_finding(domain, dmarc, now) -> Finding:
     if not dmarc:
         return Finding(
             check_id="dns.dmarc",
@@ -152,7 +246,7 @@ def _dmarc_finding(domain, dmarc, dmarc_err, now) -> Finding:
             title="DMARC policy",
             outcome="absent",
             severity_hint="attention",
-            summary=f"No DMARC record was published at _dmarc.{domain} ({dmarc_err or 'none found'}).",
+            summary=f"No DMARC record was published at _dmarc.{domain}.",
             recommendation="Publish a DMARC record, starting at p=none with an aggregate report address, to see "
             "who is sending as your domain before moving to quarantine or reject.",
             evidence={},

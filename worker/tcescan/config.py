@@ -20,9 +20,15 @@ class Config:
         default_factory=lambda: os.environ.get("PUBLIC_BASE_URL", "https://scan.tcecure.com")
     )
     # Public resolvers; the worker network does not use the lab's internal DNS.
+    # Two providers, so one operator's outage cannot leave every DNS check
+    # unanswered. Cloudflare is deliberately absent: 1.1.1.1 is unreachable
+    # from this network, and an unreachable resolver first in the list used to
+    # consume the whole query budget.
     resolvers: list[str] = field(
         default_factory=lambda: [
-            s.strip() for s in os.environ.get("PUBLIC_RESOLVERS", "1.1.1.1,8.8.8.8").split(",") if s.strip()
+            s.strip()
+            for s in os.environ.get("PUBLIC_RESOLVERS", "8.8.8.8,9.9.9.9,8.8.4.4").split(",")
+            if s.strip()
         ]
     )
     poll_seconds: float = field(default_factory=lambda: float(os.environ.get("WORKER_POLL_SECONDS", "3")))

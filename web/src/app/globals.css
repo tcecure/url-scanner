@@ -118,6 +118,15 @@ button:disabled { background: #cfd3dd; cursor: progress; }
 .pill-done { background: #e6f4ea; color: #15692f; }
 .pill-wait { background: #fff3e0; color: #8a4b00; }
 
+.warning {
+  background: #fff7ed;
+  border: 1px solid var(--tc-orange);
+  border-radius: 8px;
+  padding: 12px 14px;
+  margin: 0 0 14px;
+  font-size: 0.92rem;
+}
+
 .steps { list-style: none; padding: 0; margin: 0; }
 .steps li { padding: 12px 0; border-bottom: 1px solid var(--line); display: flex; gap: 12px; align-items: baseline; }
 .steps li:last-child { border-bottom: 0; }

@@ -21,12 +21,19 @@ def fake_dns(monkeypatch):
 
     def fake_query(_resolver, name, rdtype):
         key = (name, rdtype)
-        if key in zone:
-            return zone[key], None
-        return [], "no record"
+        value = zone.get(key)
+        if isinstance(value, dns_checks.Lookup):
+            return value
+        if value is not None:
+            return dns_checks.Lookup(value)
+        return dns_checks.Lookup([], note="no record")
 
     monkeypatch.setattr(dns_checks, "_query", fake_query)
     return zone
+
+
+def _unreachable(reason="the lookup timed out"):
+    return dns_checks.Lookup([], failure=reason)
 
 
 def _by_id(findings):
@@ -72,6 +79,46 @@ def test_monitor_only_dmarc_is_called_out(fake_dns):
     dmarc = _by_id(dns_checks.run("example.test"))["dns.dmarc"]
     assert dmarc.severity_hint == "consider"
     assert "p=none" in dmarc.summary
+
+
+def test_an_unreachable_resolver_is_never_reported_as_a_missing_record(fake_dns):
+    """The bug this guards: a blocked resolver read back as "no SPF published"."""
+    fake_dns.update(
+        {
+            ("example.test", "A"): _unreachable(),
+            ("example.test", "AAAA"): _unreachable(),
+            ("example.test", "MX"): _unreachable(),
+            ("example.test", "TXT"): _unreachable(),
+            ("_dmarc.example.test", "TXT"): _unreachable(),
+        }
+    )
+    findings = _by_id(dns_checks.run("example.test"))
+    for check_id in ("dns.resolution", "dns.mx", "dns.spf", "dns.dmarc"):
+        finding = findings[check_id]
+        assert finding.outcome == "error", check_id
+        # No advice may ride on a check that never ran.
+        assert finding.recommendation is None, check_id
+        assert dns_checks.INCONCLUSIVE in finding.summary, check_id
+        assert "no " not in finding.summary.lower().split(":")[0], check_id
+        assert finding.evidence["lookup_error"]
+
+
+def test_a_failed_lookup_does_not_suppress_the_checks_that_worked(fake_dns):
+    fake_dns.update(
+        {
+            ("example.test", "A"): ["93.184.216.34"],
+            ("example.test", "TXT"): ['"v=spf1 include:_spf.google.com ~all"'],
+            ("_dmarc.example.test", "TXT"): _unreachable("no resolver answered"),
+        }
+    )
+    findings = _by_id(dns_checks.run("example.test"))
+    assert findings["dns.spf"].outcome == "observed"
+    assert findings["dns.dmarc"].outcome == "error"
+
+
+def test_the_resolver_lifetime_outlasts_a_single_unreachable_nameserver():
+    resolver = dns_checks._resolver(["1.1.1.1", "8.8.8.8"])
+    assert resolver.lifetime > resolver.timeout * 2
 
 
 def _finding_row(**overrides):
@@ -140,3 +187,23 @@ def test_counts_describe_the_findings():
     assert report.summarize(rows) == {
         "observed": 1, "absent": 1, "attention": 1, "consider": 0, "errors": 1, "total": 3,
     }
+
+
+def test_the_briefing_declares_itself_incomplete_when_a_check_did_not_run():
+    html = report.render_html(
+        request=REQUEST,
+        findings=[
+            _finding_row(),
+            _finding_row(
+                check_id="dns.spf",
+                category="Email",
+                title="SPF policy",
+                outcome="error",
+                summary=f"Whether example.test publishes an SPF policy {dns_checks.INCONCLUSIVE}: "
+                "the lookup timed out.",
+                recommendation=None,
+            ),
+        ],
+    )
+    assert "This snapshot is incomplete." in html
+    assert "Not completed" in html

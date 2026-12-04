@@ -74,7 +74,19 @@
   <div class="card"><b>{{ counts.attention }}</b><span>Worth attention</span></div>
   <div class="card"><b>{{ counts.consider }}</b><span>Worth considering</span></div>
   <div class="card"><b>{{ counts.observed }}</b><span>Already in place</span></div>
+{% if counts.errors %}
+  <div class="card"><b>{{ counts.errors }}</b><span>Not completed</span></div>
+{% endif %}
 </div>
+
+{% if counts.errors %}
+<div class="note" style="border-color:#f78a1e;background:#fff7ed">
+  <b>This snapshot is incomplete.</b> {{ counts.errors }} of the {{ counts.total }} checks did not complete,
+  and are marked &ldquo;Not completed&rdquo; below. A check that did not complete says nothing about your
+  domain either way &mdash; it is not a missing control. Reply to the message that delivered this briefing
+  and TCecure will re-run the review.
+</div>
+{% endif %}
 
 <div class="note">
   <b>What this is.</b> TCecure looked only at information your domain and website publish to anyone on the

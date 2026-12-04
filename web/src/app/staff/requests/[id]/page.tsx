@@ -71,6 +71,9 @@ export default async function StaffRequestPage({ params }: { params: Promise<{ i
   );
 
   const reviewable = report && ['draft', 'pending_review'].includes(report.status);
+  // A check that errored proves nothing; delivering it as a finished snapshot
+  // would put a claim in front of a customer that the scan never supported.
+  const incomplete = findings.filter((f) => f.outcome === 'error');
 
   return (
     <main>
@@ -145,6 +148,13 @@ export default async function StaffRequestPage({ params }: { params: Promise<{ i
 
         <div className="card">
           <h2>Observations ({findings.length})</h2>
+          {incomplete.length > 0 ? (
+            <p className="warning">
+              {incomplete.length} of {findings.length} checks did not complete, so the briefing cannot
+              speak to {incomplete.map((f) => f.title).join(', ')}. Re-run the review before delivering
+              it; an incomplete snapshot says nothing about those items either way.
+            </p>
+          ) : null}
           {findings.length === 0 ? (
             <p className="hint">No findings recorded yet.</p>
           ) : (
