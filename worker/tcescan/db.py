@@ -41,6 +41,10 @@ def claim_job(conn: psycopg.Connection, *, max_attempts: int) -> dict[str, Any] 
                       AND (status = 'queued'
                            OR (status = 'running' AND claim_expires_at < now()))
                       AND attempts < %(max_attempts)s
+                      -- A deletion request wins over a job already in the
+                      -- queue; running it would write the findings back.
+                      AND EXISTS (SELECT 1 FROM requests r
+                                   WHERE r.id = jobs.request_id AND r.deleted_at IS NULL)
                     ORDER BY created_at
                     FOR UPDATE SKIP LOCKED
                     LIMIT 1)
@@ -151,7 +155,9 @@ def purge_expired(conn: psycopg.Connection) -> int:
             # and its foreign key only nulls out, so it has to go explicitly.
             cur.execute("DELETE FROM email_outbox WHERE request_id = ANY(%s)", (expired,))
             cur.execute("DELETE FROM requests WHERE id = ANY(%s)", (expired,))
-        cur.execute("DELETE FROM rate_limits WHERE window_start < now() - interval '2 days'")
+        # The longest window is the per-domain week; pruning inside it would
+        # hand the same domain a fresh counter mid-week.
+        cur.execute("DELETE FROM rate_limits WHERE window_start < now() - interval '8 days'")
     return len(deleted)
 
 

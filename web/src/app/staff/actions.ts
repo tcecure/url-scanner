@@ -153,7 +153,14 @@ export async function approveAndDeliverAction(form: FormData): Promise<void> {
       WHERE request_id = $1`,
     [requestId],
   );
-  await query(`UPDATE requests SET status = 'delivered', updated_at = now() WHERE id = $1`, [requestId]);
+  // The privacy notice promises the retention period runs from completion, not
+  // from submission, so the clock is restarted here rather than at the form.
+  await query(
+    `UPDATE requests
+        SET status = 'delivered', delete_after = now() + make_interval(days => $2), updated_at = now()
+      WHERE id = $1`,
+    [requestId, config.retentionDays()],
+  );
   await audit('report.approved_and_delivered', {
     actor: staff.email,
     requestId,
@@ -168,6 +175,13 @@ export async function purgeRequestAction(form: FormData): Promise<void> {
   const requestId = String(form.get('requestId'));
 
   await transaction(async (client) => {
+    // A queued or running snapshot job would write the findings and briefing
+    // back after the deletion, so it goes first.
+    await client.query(
+      `UPDATE jobs SET status = 'cancelled', updated_at = now()
+        WHERE request_id = $1 AND status IN ('queued', 'running')`,
+      [requestId],
+    );
     await client.query(`DELETE FROM reports WHERE request_id = $1`, [requestId]);
     await client.query(`DELETE FROM findings WHERE request_id = $1`, [requestId]);
     await client.query(`DELETE FROM email_outbox WHERE request_id = $1`, [requestId]);
