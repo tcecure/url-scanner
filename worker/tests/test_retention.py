@@ -45,7 +45,7 @@ def test_expired_requests_take_their_mail_with_them():
     # The mail rows reference the request, so they have to go first.
     assert statements(conn).index("DELETE FROM email_outbox WHERE request_id = ANY(%s)") < statements(
         conn
-    ).index("DELETE FROM requests WHERE id = ANY(%s)")
+    ).index("DELETE FROM requests WHERE id = ANY(%s) AND delete_after < now()")
 
 
 def test_nothing_expired_deletes_nothing():
