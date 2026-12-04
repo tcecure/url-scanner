@@ -207,3 +207,32 @@ def test_the_briefing_declares_itself_incomplete_when_a_check_did_not_run():
     )
     assert "This snapshot is incomplete." in html
     assert "Not completed" in html
+
+
+def test_evidence_reads_as_prose_not_python_literals():
+    html = report.render_html(
+        request=REQUEST,
+        findings=[
+            _finding_row(
+                check_id="web.http_redirect",
+                title="Plain HTTP handling",
+                outcome="observed",
+                severity_hint="informational",
+                recommendation=None,
+                evidence={
+                    "chain": [
+                        {"url": "http://example.test/", "status": 302},
+                        {"url": "https://example.test/", "status": 200},
+                    ],
+                    "headers_seen": ["server", "date"],
+                    "headers": {"server": "Apache"},
+                },
+            )
+        ],
+    )
+    assert "&#39;url&#39;" not in html
+    assert "[" not in html.split("Evidence recorded")[1].split("</div>")[0]
+    assert "http://example.test/ (302)" in html
+    assert "https://example.test/ (200)" in html
+    assert "headers seen: server, date" in html
+    assert "headers: server Apache" in html

@@ -22,7 +22,24 @@ def _env() -> Environment:
         lstrip_blocks=True,
     )
     env.filters["ts"] = lambda value: value.strftime("%d %b %Y %H:%M UTC") if value else ""
+    env.filters["plain"] = plain
     return env
+
+
+def plain(value: Any) -> str:
+    """Evidence as a customer reads it, never as a Python literal."""
+    if isinstance(value, bool) or value is None:
+        return "yes" if value is True else "no" if value is False else ""
+    if isinstance(value, dict):
+        if {"url", "status"} <= set(value):
+            return f"{value['url']} ({value['status']})"
+        return ", ".join(f"{k} {plain(v)}" for k, v in value.items() if v not in (None, ""))
+    if isinstance(value, (list, tuple)):
+        parts = [plain(item) for item in value]
+        parts = [p for p in parts if p]
+        joiner = " \u2192 " if value and isinstance(value[0], dict) and "url" in value[0] else ", "
+        return joiner.join(parts)
+    return str(value)
 
 
 def group(findings: Iterable[dict[str, Any]]) -> list[tuple[str, list[dict[str, Any]]]]:

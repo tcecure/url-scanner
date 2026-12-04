@@ -122,7 +122,7 @@
   {% if f.recommendation %}<div class="rec"><b>Recommendation.</b> {{ f.recommendation }}</div>{% endif %}
   <div class="evidence">
     Evidence recorded {{ f.observed_at|ts }}{% if f.evidence %} &mdash;
-    {% for key, value in f.evidence.items() %}{% if value %}<code>{{ key }}: {{ value }}</code> {% endif %}{% endfor %}
+    {% for key, value in f.evidence.items() %}{% if value %}<code>{{ key.replace('_', ' ') }}: {{ value|plain }}</code> {% endif %}{% endfor %}
     {% endif %}
   </div>
 </div>
