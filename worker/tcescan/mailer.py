@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import smtplib
+import ssl
 from email.message import EmailMessage
 
 import psycopg
@@ -58,7 +59,10 @@ def _smtp_send(cfg: Config, *, to_address: str, subject: str, body_text: str, bo
     if body_html:
         message.add_alternative(body_html, subtype="html")
     with smtplib.SMTP(cfg.smtp_host, cfg.smtp_port, timeout=20) as smtp:
-        smtp.starttls()
+        # Verify the relay: the session carries the SMTP password and private
+        # briefing links, so an unauthenticated STARTTLS would let an on-path
+        # relay read both.
+        smtp.starttls(context=ssl.create_default_context())
         if cfg.smtp_user:
             smtp.login(cfg.smtp_user, cfg.smtp_password)
         smtp.send_message(message)
@@ -97,11 +101,26 @@ def flush_pending(conn: psycopg.Connection, cfg: Config, *, limit: int = 20) -> 
                 _smtp_send(cfg, to_address=to_address, subject=subject,
                            body_text=row["body_text"], body_html=row["body_html"])
                 _mark(conn, mail_id, "sent", None)
+                _redact_body(conn, mail_id)
             except Exception as exc:
                 _mark(conn, mail_id, "failed", f"{type(exc).__name__}")
                 log.error("mail %s to %s failed: %s", mail_id, to_address, type(exc).__name__)
         handled += 1
     return handled
+
+
+def _redact_body(conn: psycopg.Connection, mail_id: int) -> None:
+    """Drop a delivered message's body.
+
+    Bodies carry the confirmation and briefing links, which are bearer tokens
+    until they expire. Once the message is out of the door the copy in the
+    database (and in every backup of it) is only a way to reuse those links.
+    """
+    with conn.cursor() as cur:
+        cur.execute(
+            "UPDATE email_outbox SET body_text = %s, body_html = NULL WHERE id = %s",
+            ("[body removed after delivery: it contained a private link]", mail_id),
+        )
 
 
 def _mark(conn: psycopg.Connection, mail_id: int, status: str, error: str | None) -> None:
