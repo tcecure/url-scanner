@@ -12,7 +12,8 @@ services:
     environment:
       # Resolvers are public on purpose: the lab's own resolvers would answer for
       # internal names, which this service must never be able to reach.
-      PUBLIC_RESOLVERS: ${PUBLIC_RESOLVERS:-1.1.1.1,8.8.8.8}
+      # Keep this list inside the resolvers set in ops/worker-nftables.conf.
+      PUBLIC_RESOLVERS: ${PUBLIC_RESOLVERS:-8.8.8.8,9.9.9.9,8.8.4.4}
     read_only: true
     tmpfs:
       - /tmp
