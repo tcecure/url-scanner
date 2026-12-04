@@ -84,9 +84,14 @@ export function emailDomain(email: string): string {
  * A match is not proof of authority. It decides whether the authorization the
  * requester gave on the form is clear enough to act on, or whether the request
  * is held for a TCecure reviewer to confirm with the business.
+ *
+ * A mailbox on the domain itself, or on a parent of it, speaks for the domain.
+ * A mailbox on a subdomain does not: subdomains are routinely delegated to
+ * other operators, so mail@shop.example.com is not authorization to review
+ * example.com. Those requests go to a reviewer instead.
  */
 export function emailMatchesTarget(email: string, domain: string): boolean {
   const mailDomain = emailDomain(email);
   if (!mailDomain) return false;
-  return mailDomain === domain || mailDomain.endsWith(`.${domain}`) || domain.endsWith(`.${mailDomain}`);
+  return mailDomain === domain || domain.endsWith(`.${mailDomain}`);
 }

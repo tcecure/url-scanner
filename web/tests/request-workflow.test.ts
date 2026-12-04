@@ -160,11 +160,30 @@ describe('the mail copy', () => {
 describe('which requests are clear enough to run', () => {
   it('accepts the authorization of a work address on the domain under review', () => {
     expect(emailMatchesTarget('dana@example.test', 'example.test')).toBe(true);
-    expect(emailMatchesTarget('dana@mail.example.test', 'example.test')).toBe(true);
+    expect(emailMatchesTarget('dana@example.test', 'shop.example.test')).toBe(true);
   });
 
   it('holds anything else for a reviewer rather than assuming it', () => {
     expect(emailMatchesTarget('dana@contractor.test', 'example.test')).toBe(false);
+    // A delegated subdomain mailbox does not speak for the parent domain.
+    expect(emailMatchesTarget('dana@shop.example.test', 'example.test')).toBe(false);
     expect(emailMatchesTarget('dana@example.test.attacker.test', 'example.test')).toBe(false);
+  });
+});
+
+describe('the confirmation link', () => {
+  const page = read('app', 'verify', '[token]', 'page.tsx');
+  const action = read('app', 'verify', '[token]', 'actions.ts');
+
+  it('only reads the link when it is opened, so a mailbox scanner authorizes nothing', () => {
+    expect(page).toMatch(/peekEmailVerification/);
+    expect(page).toMatch(/<form action={confirmEmailAction}>/);
+    const ready = page.slice(page.indexOf("outcome === 'ready'"), page.indexOf("outcome === 'used'"));
+    expect(ready).not.toMatch(/verifyEmail\(/);
+  });
+
+  it('confirms only from the requester own submission', () => {
+    expect(action).toMatch(/'use server'/);
+    expect(action).toMatch(/verifyEmail\(token\)/);
   });
 });

@@ -171,6 +171,32 @@ export async function byStatusToken(token: string): Promise<RequestRow | null> {
 }
 
 /**
+ * Read a confirmation link without acting on it.
+ *
+ * Opening the link must not be the confirmation itself: mailbox security
+ * scanners and link previewers fetch every URL in a message, and that fetch
+ * would otherwise authorize a review the recipient never agreed to. The page
+ * shows what is being asked and the requester confirms with a button.
+ */
+export async function peekEmailVerification(
+  token: string,
+): Promise<{ outcome: 'ready' | 'used' | 'expired' | 'unknown'; businessName?: string; domain?: string }> {
+  const row = await one<{ used_at: Date | null; expired: boolean; business_name: string; target_domain: string }>(
+    `SELECT t.used_at, t.expires_at < now() AS expired, r.business_name, r.target_domain
+       FROM tokens t
+       JOIN requests r ON r.id = t.request_id
+      WHERE t.purpose = 'email_verification' AND t.token_hash = $1 AND t.revoked_at IS NULL
+        AND r.deleted_at IS NULL`,
+    [hashToken(token)],
+  );
+  if (!row) return { outcome: 'unknown' };
+  const detail = { businessName: row.business_name, domain: row.target_domain };
+  if (row.used_at) return { outcome: 'used', ...detail };
+  if (row.expired) return { outcome: 'expired', ...detail };
+  return { outcome: 'ready', ...detail };
+}
+
+/**
  * Consume an email verification link. Idempotent for a second click on the same link.
  *
  * Confirming the address is the last thing the requester is asked to do. A

@@ -65,10 +65,12 @@ describe('mailbox checks', () => {
     expect(isConsumerMailbox('someone@example.com')).toBe(false);
   });
 
-  it('matches a work address against the requested domain, including subdomains', () => {
+  it('matches a work address on the domain itself or on a parent of it', () => {
     expect(emailMatchesTarget('owner@example.com', 'example.com')).toBe(true);
-    expect(emailMatchesTarget('owner@mail.example.com', 'example.com')).toBe(true);
     expect(emailMatchesTarget('owner@example.com', 'shop.example.com')).toBe(true);
+    // Subdomains are routinely run by someone else, so a mailbox on one is not
+    // authorization for the parent: that request goes to a reviewer.
+    expect(emailMatchesTarget('owner@mail.example.com', 'example.com')).toBe(false);
     expect(emailMatchesTarget('owner@other.com', 'example.com')).toBe(false);
     expect(emailMatchesTarget('owner@notexample.com', 'example.com')).toBe(false);
   });
