@@ -50,11 +50,23 @@ def run(domain: str) -> list[Finding]:
     now = datetime.now(timezone.utc)
     findings: list[Finding] = []
 
+    host = domain
     https = fetch(f"https://{domain}/")
     http = fetch(f"http://{domain}/")
 
-    findings.append(_https_finding(domain, https, now))
-    findings.append(_redirect_finding(domain, http, https, now))
+    if https.final is None and http.final is None and not domain.startswith("www."):
+        # Many sites are served only at www, with no address record on the bare
+        # domain at all. Reporting "the site did not answer" for those describes
+        # a hostname nobody was ever asked to visit, so the site as published is
+        # observed instead.
+        www = f"www.{domain}"
+        https_www = fetch(f"https://{www}/")
+        if https_www.final is not None:
+            host, https = www, https_www
+            http = fetch(f"http://{www}/")
+
+    findings.append(_https_finding(host, https, now))
+    findings.append(_redirect_finding(host, http, https, now))
 
     final = https.final or http.final
     if final is None:

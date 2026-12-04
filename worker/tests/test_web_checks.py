@@ -95,3 +95,23 @@ def _now():
     from datetime import datetime, timezone
 
     return datetime.now(timezone.utc)
+
+
+def test_a_site_served_only_at_www_is_observed_there(fixture_site, allow_loopback, monkeypatch):
+    """The bare domain having no site is not the same as the business having none."""
+    attempted: list[str] = []
+    real_fetch = web_checks.fetch
+
+    with fixture_site({"/": (200, HARDENED, b"<html></html>")}) as site:
+        def routed(url, **kwargs):
+            attempted.append(url)
+            if url.startswith("https://www."):
+                return real_fetch(f"http://localhost:{site.port}/", **kwargs)
+            return real_fetch("http://127.0.0.1:1/", **kwargs)
+
+        monkeypatch.setattr(web_checks, "fetch", routed)
+        findings = _by_id(web_checks.run("example.test"))
+
+    assert "https://www.example.test/" in attempted
+    assert findings["web.https"].outcome == "observed"
+    assert findings["web.header.strict-transport-security"].outcome == "observed"
