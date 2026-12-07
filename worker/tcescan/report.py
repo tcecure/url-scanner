@@ -42,7 +42,7 @@ def plain(value: Any) -> str:
             hop = f"{value['url']} ({value['status']})"
             return f"{hop} [{extra}]" if extra else hop
         return ", ".join(f"{k} {plain(v)}" for k, v in value.items() if v not in (None, ""))
-    if isinstance(value, (list, tuple)):
+    if isinstance(value, list | tuple):
         parts = [plain(item) for item in value]
         parts = [p for p in parts if p]
         joiner = " \u2192 " if value and isinstance(value[0], dict) and "url" in value[0] else ", "
