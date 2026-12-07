@@ -3,7 +3,13 @@ import { z } from 'zod';
 import { config } from '@/lib/config';
 import { audit, hashIp } from '@/lib/audit';
 import { one, query, transaction } from '@/lib/db';
-import { enqueueMail, staffAuthorizationBody, verifyEmailBody } from '@/lib/mail';
+import {
+  enqueueMail,
+  staffAuthorizationBody,
+  staffAuthorizationHtml,
+  verifyEmailBody,
+  verifyEmailHtml,
+} from '@/lib/mail';
 import { consume } from '@/lib/rate-limit';
 import { hashToken, newToken } from '@/lib/tokens';
 import { TargetRejected, emailMatchesTarget, isConsumerMailbox, normalizeDomain } from '@/lib/target';
@@ -127,16 +133,14 @@ export async function createRequest(
     return id;
   });
 
+  const verifyLink = `${config.publicBaseUrl()}/verify/${verifyToken}`;
   await enqueueMail({
     requestId,
     kind: 'verify_email',
     to: data.contactEmail,
     subject: 'Confirm your TCecure External Exposure Snapshot request',
-    body: verifyEmailBody(
-      data.contactName,
-      data.businessName,
-      `${config.publicBaseUrl()}/verify/${verifyToken}`,
-    ),
+    body: verifyEmailBody(data.contactName, data.businessName, verifyLink),
+    html: verifyEmailHtml(data.contactName, data.businessName, verifyLink),
   });
   await audit('request.created', {
     actor: data.contactEmail,
@@ -284,17 +288,14 @@ export async function verifyEmail(token: string): Promise<{ outcome: string; hel
   }
 
   await audit('authorization.held_for_staff', { requestId: row.request_id });
+  const staffUrl = `${config.publicBaseUrl()}/staff`;
   await enqueueMail({
     requestId: row.request_id,
     kind: 'reviewer_alert',
     to: config.reviewerInbox(),
     subject: `Authorization to confirm: ${request.business_name} (${request.target_domain})`,
-    body: staffAuthorizationBody(
-      request.business_name,
-      request.target_domain,
-      request.contact_email,
-      `${config.publicBaseUrl()}/staff`,
-    ),
+    body: staffAuthorizationBody(request.business_name, request.target_domain, request.contact_email, staffUrl),
+    html: staffAuthorizationHtml(request.business_name, request.target_domain, request.contact_email, staffUrl),
   });
   return { outcome: 'verified', held: true };
 }

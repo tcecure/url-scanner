@@ -7,7 +7,7 @@ import { audit } from '@/lib/audit';
 import { withReviewerSummary } from '@/lib/briefing';
 import { config } from '@/lib/config';
 import { one, query, transaction } from '@/lib/db';
-import { enqueueMail, snapshotReadyBody } from '@/lib/mail';
+import { enqueueMail, snapshotReadyBody, snapshotReadyHtml } from '@/lib/mail';
 import { currentStaff, signIn, signOut } from '@/lib/staff';
 import { hashToken, newToken } from '@/lib/tokens';
 
@@ -137,17 +137,14 @@ export async function approveAndDeliverAction(form: FormData): Promise<void> {
     );
   });
 
+  const reportLink = `${config.publicBaseUrl()}/r/${linkToken}`;
   await enqueueMail({
     requestId,
     kind: 'snapshot_ready',
     to: request.contact_email,
     subject: `Your TCecure External Exposure Snapshot for ${request.business_name}`,
-    body: snapshotReadyBody(
-      request.contact_name,
-      request.business_name,
-      `${config.publicBaseUrl()}/r/${linkToken}`,
-      hours,
-    ),
+    body: snapshotReadyBody(request.contact_name, request.business_name, reportLink, hours),
+    html: snapshotReadyHtml(request.contact_name, request.business_name, reportLink, hours),
   });
 
   await query(

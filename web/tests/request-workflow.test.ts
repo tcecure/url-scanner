@@ -3,7 +3,13 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { verifyEmailBody, staffAuthorizationBody } from '../src/lib/mail';
+import {
+  brandedHtml,
+  snapshotReadyHtml,
+  staffAuthorizationBody,
+  verifyEmailBody,
+  verifyEmailHtml,
+} from '../src/lib/mail';
 import { submissionSchema } from '../src/lib/requests';
 import { emailMatchesTarget } from '../src/lib/target';
 
@@ -154,6 +160,34 @@ describe('the mail copy', () => {
     expect(body).toMatch(/held for an authorization decision/);
     expect(body).toMatch(/nothing has been observed/);
     expect(body).toContain('https://scan.tcecure.test/staff');
+  });
+});
+
+describe('the branded mail', () => {
+  it('carries the TCecure logo, the action link and the limited-review statement', () => {
+    const html = verifyEmailHtml('Dana Reyes', 'Example Manufacturing LLC', 'https://scan.tcecure.test/verify/x');
+    expect(html).toMatch(/<img src="[^"]+\/brand\/tcecure-logo-white\.png"[^>]*alt="TCecure"/);
+    expect(html).toContain('href="https://scan.tcecure.test/verify/x"');
+    expect(html).toMatch(/not a penetration test/);
+    expect(html).not.toMatch(/TXT|well-known/i);
+  });
+
+  it('states the expiry on the delivery link', () => {
+    const html = snapshotReadyHtml('Dana Reyes', 'Example Manufacturing LLC', 'https://scan.tcecure.test/r/x', 72);
+    expect(html).toContain('href="https://scan.tcecure.test/r/x"');
+    expect(html).toMatch(/expires in 72 hours/);
+  });
+
+  it('escapes what the requester typed', () => {
+    const html = brandedHtml({
+      preheader: 'x',
+      heading: 'x',
+      paragraphs: ['Hello <script>alert(1)</script> & "co"'],
+      action: { label: 'Go', url: 'https://scan.tcecure.test/r/a"onmouseover="x' },
+    });
+    expect(html).not.toContain('<script>');
+    expect(html).toContain('&lt;script&gt;');
+    expect(html).not.toContain('a"onmouseover');
   });
 });
 
