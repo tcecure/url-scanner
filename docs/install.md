@@ -66,10 +66,42 @@ Fill in `.env`. At minimum:
   the worker only.
 - `MAIL_TRANSPORT`. Leave as `log` until a TCecure sending identity exists;
   messages are still written to `email_outbox` so the flow is complete and
-  auditable, but nothing leaves the network.
+  auditable, but nothing leaves the network. See [mail](#mail) for the live
+  transport.
 
 No secret belongs in the repository, in a report, or in a log line. The mail
 password is read from the environment only.
+
+### Mail
+
+Production sends through the Google Workspace SMTP relay, which authorizes by
+source address rather than by password, so no mailbox credential exists and no
+individual's address appears on scanner mail:
+
+```
+MAIL_TRANSPORT=smtp
+SMTP_HOST=smtp-relay.gmail.com
+SMTP_PORT=587
+SMTP_USER=
+SMTP_PASSWORD=
+MAIL_FROM=site-scan-no-reply@tcecure.com
+MAIL_REPLY_TO=info@tcecure.com
+MAIL_FROM_NAME=TCecure
+```
+
+The mailer only calls `login()` when `SMTP_USER` is set, so leaving both blank
+is what selects unauthenticated relay; STARTTLS and certificate verification
+still apply. `MAIL_FROM` need not be a mailbox — replies go to `MAIL_REPLY_TO`.
+
+The relay is configured in the Workspace admin console under Apps → Google
+Workspace → Gmail → Routing → SMTP relay service: senders restricted to the
+domain, TLS required, SMTP authentication off, and the worker's egress address
+allowed as a `/32`. Omitting the mask is rejected as
+`550 5.7.0 Mail relay denied`, which reads like a credential problem but is the
+source address not matching. An address change on the worker's egress therefore
+breaks sending until the console entry is updated.
+
+The worker needs TCP 587 outbound; `ops/worker-nftables.conf` admits it.
 
 ## 3. Start
 
