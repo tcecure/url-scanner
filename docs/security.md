@@ -46,8 +46,8 @@ timeouts are fixed; the worker runs a small fixed number of jobs concurrently;
 each job has a wall-clock timeout and at most three attempts. Only the home page
 is fetched — there is no crawl, no link following, no asset discovery.
 
-The one lookup that is not addressed to the target is a single query to the
-public Certificate Transparency index at `crt.sh` for names under the domain.
+The one lookup that is not addressed to the target reads the public Certificate
+Transparency index at `crt.sh` for the domain and the names under it.
 It reads a public dataset, nothing is sent to the target, and the hostnames it
 returns are listed in the briefing only: they are not resolved, fetched or
 probed. The response is capped in size and time, and an unreadable log is
