@@ -149,9 +149,7 @@ def _lookup(domain: str) -> list[dict[str, Any]]:
     seen: set[Any] = set()
     for query in (f"%.{domain}", domain):
         for entry in _query(query):
-            key = entry.get("id")
-            if key is None:
-                key = (entry.get("common_name"), entry.get("name_value"))
+            key = (entry.get("id"), entry.get("common_name"), entry.get("name_value"))
             if key in seen:
                 continue
             seen.add(key)

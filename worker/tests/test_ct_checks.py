@@ -60,6 +60,16 @@ def test_a_certificate_naming_only_the_domain_itself_is_found(monkeypatch):
     assert finding.evidence["hostnames"] == ["example.test"]
 
 
+def test_rows_sharing_a_certificate_id_keep_all_their_names(ct_log):
+    ct_log["entries"] = [
+        _entry(7, "example.test"),
+        _entry(7, "vpn.example.test"),
+    ]
+    [finding] = ct_checks.run("example.test")
+    assert finding.evidence["hostnames"] == ["example.test", "vpn.example.test"]
+    assert finding.evidence["certificates_seen"] == 1
+
+
 def test_other_hostnames_are_listed_with_advice_and_without_overclaiming(ct_log):
     ct_log["entries"] = [
         _entry(1, "example.test", "www.example.test"),
