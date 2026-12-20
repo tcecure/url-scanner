@@ -48,6 +48,18 @@ def test_only_the_expected_names_read_as_informational(ct_log):
     assert "not contacted" in finding.summary
 
 
+def test_a_certificate_naming_only_the_domain_itself_is_found(monkeypatch):
+    by_query = {
+        "%.example.test": [],
+        "example.test": [_entry(1, "example.test")],
+    }
+    monkeypatch.setattr(ct_checks, "_download", lambda query: json.dumps(by_query[query]).encode())
+    monkeypatch.setattr(ct_checks, "CT_RETRY_DELAY", 0)
+    [finding] = ct_checks.run("example.test")
+    assert finding.outcome == "observed"
+    assert finding.evidence["hostnames"] == ["example.test"]
+
+
 def test_other_hostnames_are_listed_with_advice_and_without_overclaiming(ct_log):
     ct_log["entries"] = [
         _entry(1, "example.test", "www.example.test"),
@@ -135,10 +147,10 @@ def _fake_client(monkeypatch, response, seen):
     monkeypatch.setattr(ct_checks.httpx, "Client", Client)
 
 
-def test_one_query_covers_the_domain_and_its_subdomains(monkeypatch):
+def test_the_query_is_sent_as_given(monkeypatch):
     seen: dict = {}
     _fake_client(monkeypatch, _FakeResponse(200, [b"[", b"]"]), seen)
-    assert ct_checks._download("example.test") == b"[]"
+    assert ct_checks._download("%.example.test") == b"[]"
     assert seen["method"] == "GET"
     assert seen["url"] == "https://crt.sh/"
     assert seen["params"] == {"q": "%.example.test", "output": "json"}

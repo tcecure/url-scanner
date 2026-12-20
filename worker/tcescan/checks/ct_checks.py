@@ -1,8 +1,9 @@
 """Hostnames under the domain that appear in public Certificate Transparency logs.
 
-One query to a public log index (crt.sh). The hostnames it returns are listed
-for the reviewer and never contacted, resolved or probed: certificate logs are
-already public, and this check only reads them.
+Two queries to a public log index (crt.sh), one for the domain itself and one
+for names under it. The hostnames they return are listed for the reviewer and
+never contacted, resolved or probed: certificate logs are already public, and
+this check only reads them.
 """
 
 from __future__ import annotations
@@ -139,19 +140,39 @@ def _expected(domain: str) -> set[str]:
 
 
 def _lookup(domain: str) -> list[dict[str, Any]]:
+    """Entries naming the domain itself and entries naming anything under it.
+
+    The index matches the query literally, so `%.domain` misses a certificate
+    that names only `domain`; both queries are read and merged.
+    """
+    merged: list[dict[str, Any]] = []
+    seen: set[Any] = set()
+    for query in (f"%.{domain}", domain):
+        for entry in _query(query):
+            key = entry.get("id")
+            if key is None:
+                key = (entry.get("common_name"), entry.get("name_value"))
+            if key in seen:
+                continue
+            seen.add(key)
+            merged.append(entry)
+    return merged
+
+
+def _query(query: str) -> list[dict[str, Any]]:
     last: CTLookupError | None = None
     for attempt in range(CT_ATTEMPTS):
         if attempt:
             time.sleep(CT_RETRY_DELAY)
         try:
-            return _parse(_download(domain))
+            return _parse(_download(query))
         except CTLookupError as exc:
             last = exc
     raise last or CTLookupError("no attempt was made")
 
 
-def _download(domain: str) -> bytes:
-    params = {"q": f"%.{domain}", "output": "json"}
+def _download(query: str) -> bytes:
+    params = {"q": query, "output": "json"}
     try:
         with httpx.Client(
             timeout=httpx.Timeout(CT_TIMEOUT, connect=10.0),
