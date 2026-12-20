@@ -29,6 +29,10 @@ export default function LandingPage() {
                 <li>Whether your site is reachable over HTTPS, and how it redirects</li>
                 <li>Your certificate: who issued it, what it covers, when it expires</li>
                 <li>A set of security headers on your home page</li>
+                <li>
+                  Hostnames under your domain already listed in public certificate logs — read from
+                  the logs, never contacted
+                </li>
               </ul>
               <p className="hint">
                 Every observation is recorded with the evidence behind it and the time it was made.

@@ -1,9 +1,10 @@
 """The fixed set of public-observation checks performed for a snapshot.
 
 Deliberately limited: public DNS records, email policy records, HTTPS
-availability and redirect behaviour, certificate validity, and selected
-response headers on the home page. No port scanning, no crawling, no active
-testing of any kind.
+availability and redirect behaviour, certificate validity, selected response
+headers on the home page, and the hostnames public certificate logs already
+list for the domain. No port scanning, no crawling, no active testing of any
+kind; hostnames found in the logs are never contacted.
 """
 
 from __future__ import annotations
@@ -11,7 +12,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 from ..models import Finding, SnapshotResult
-from . import dns_checks, tls_checks, web_checks
+from . import ct_checks, dns_checks, tls_checks, web_checks
 
 CHECK_CATALOG: tuple[tuple[str, str], ...] = (
     ("dns.resolution", "Domain resolution and delegation"),
@@ -25,6 +26,7 @@ CHECK_CATALOG: tuple[tuple[str, str], ...] = (
     ("tls.certificate", "Certificate trust"),
     ("tls.expiry", "Certificate expiry"),
     ("tls.name_match", "Certificate name coverage"),
+    ("ct.hostnames", "Hostnames in public certificate logs"),
 )
 
 
@@ -34,6 +36,7 @@ def run_all(domain: str, *, nameservers: list[str] | None = None) -> SnapshotRes
         ("dns", lambda: dns_checks.run(domain, nameservers=nameservers)),
         ("tls", lambda: tls_checks.run(domain)),
         ("web", lambda: web_checks.run(domain)),
+        ("ct", lambda: ct_checks.run(domain)),
     ):
         try:
             result.findings.extend(runner())
