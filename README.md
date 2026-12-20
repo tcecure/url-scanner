@@ -21,7 +21,7 @@ findings are never shown publicly.
 | HTTPS | Whether the site answers on 443, and how HTTP redirects to it |
 | Certificate | Validity, hostname match, expiry |
 | HTTP headers | A fixed set of security headers, and software version disclosure |
-| Certificate logs | Hostnames under the domain already listed in public Certificate Transparency logs (one crt.sh query; the hostnames are never contacted) |
+| Certificate logs | Hostnames under the domain already listed in public Certificate Transparency logs (read from the crt.sh index; the hostnames are never contacted) |
 
 Every finding records what was observed, when it was observed, the evidence
 behind it, and — separately — what TCecure recommends. An absent control is
