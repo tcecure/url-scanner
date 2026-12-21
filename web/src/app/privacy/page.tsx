@@ -76,8 +76,9 @@ export default function PrivacyPage() {
             The review reads what the domain you named already publishes to anyone: its DNS records,
             including SPF and DMARC; the response and response headers from its home page over http
             and https; its TLS certificate; and the hostnames under it that public Certificate
-            Transparency logs already list, read from the public log index crt.sh. Those hostnames
-            are listed only; none of them is contacted. Each observation is stored with the evidence it came
+            Transparency logs already list, read from the public log index crt.sh or, when crt.sh
+            cannot be read, from SSLMate&rsquo;s Cert Spotter service. Only your domain name is sent
+            to either service. Those hostnames are listed only; none of them is contacted. Each observation is stored with the evidence it came
             from and the time it was made.
           </p>
           <p>

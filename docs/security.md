@@ -47,11 +47,15 @@ each job has a wall-clock timeout and at most three attempts. Only the home page
 is fetched — there is no crawl, no link following, no asset discovery.
 
 The one lookup that is not addressed to the target reads the public Certificate
-Transparency index at `crt.sh` for the domain and the names under it.
-It reads a public dataset, nothing is sent to the target, and the hostnames it
-returns are listed in the briefing only: they are not resolved, fetched or
-probed. The response is capped in size and time, and an unreadable log is
-recorded as an incomplete check rather than retried indefinitely.
+Transparency index at `crt.sh` for the domain and the names under it. When
+crt.sh cannot be read, SSLMate's Cert Spotter API (`api.certspotter.com`) is
+read instead; it covers only unexpired certificates, and the finding says so.
+Only the domain name is sent to either service, nothing is sent to the target,
+and the hostnames returned are listed in the briefing only: they are not
+resolved, fetched or probed. Each response is capped in size, the whole lookup
+has a 60-second budget, the Cert Spotter fallback reads at most five pages and
+is not retried, and when neither index can be read the check is recorded as
+incomplete.
 
 No active scanning tool is used or shipped: no ZAP, no Nuclei, no port scanning,
 no brute force, no authenticated checks.
