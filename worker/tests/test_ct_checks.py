@@ -146,7 +146,7 @@ def test_cert_spotter_is_read_when_crt_sh_fails(ct_log):
     assert finding.evidence["wildcard_names"] == ["*.example.test"]
     assert finding.evidence["certificates_seen"] == 3
     assert "not yet expired" in finding.summary
-    assert "more_certificates_not_read" not in finding.evidence
+    assert "page_limit_reached" not in finding.evidence
     first, second = ct_log["spotter_calls"]
     assert first == {"domain": "example.test", "include_subdomains": "true", "expand": "dns_names"}
     assert second["after"] == "11"
@@ -158,8 +158,8 @@ def test_cert_spotter_paging_stops_at_the_page_limit(ct_log, monkeypatch):
     ct_log["spotter_pages"] = [[_issuance(str(i), f"h{i}.example.test")] for i in range(4)]
     [finding] = ct_checks.run("example.test")
     assert len(ct_log["spotter_calls"]) == 2
-    assert finding.evidence["more_certificates_not_read"] is True
-    assert "more certificates than this review reads" in finding.summary
+    assert finding.evidence["page_limit_reached"] is True
+    assert "may hold further certificates" in finding.summary
 
 
 def test_both_logs_unreadable_is_an_error_naming_both(ct_log):

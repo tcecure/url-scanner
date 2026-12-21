@@ -78,11 +78,16 @@ def run(domain: str) -> list[Finding]:
             source=SPOTTER_SOURCE,
             source_note="crt.sh could not be read, so these come from Cert Spotter, "
             "which lists only certificates that have not yet expired."
-            + ("" if complete else " Cert Spotter had more certificates than this review reads."),
+            + (
+                ""
+                if complete
+                else " This review stopped at the number of pages it reads, so Cert "
+                "Spotter may hold further certificates."
+            ),
             extra_evidence={
                 "coverage": "unexpired certificates only",
                 "crt.sh_error": crtsh_error,
-                **({} if complete else {"more_certificates_not_read": True}),
+                **({} if complete else {"page_limit_reached": True}),
             },
         )
     ]
